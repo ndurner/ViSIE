@@ -50,5 +50,7 @@ target_link_libraries(visie PRIVATE openjp2)
 target_include_directories(visie PRIVATE ${FFMPEG_INCLUDE_DIRS})
 target_link_directories(visie PRIVATE ${FFMPEG_LIBRARY_DIRS})
 target_link_libraries(visie PRIVATE ${FFMPEG_LIBRARIES} swscale)
+find_package(unofficial-inih CONFIG REQUIRED)
+target_link_libraries(visie PRIVATE unofficial::inih::inireader)
 
 target_link_libraries(visie PRIVATE Qt${QT_VERSION_MAJOR}::Widgets)

@@ -38,9 +38,30 @@ ViSIE is a work-in-progress tool for extracting high-quality still images from v
 ## Dependencies
 
 - Qt6 (or Qt5)
-- libheif 1.19.5 or later
+- libheif 1.20.1
 - exiv2
 - FFmpeg
+- inih
+
+## Build
+
+### Common setup (all platforms)
+1. Install dependencies via vcpkg.
+2. Export vcpkg environment variables so the build can locate headers/libs:
+   - `VCPKG_ROOT` (required)
+   - `VCPKG_DEFAULT_TRIPLET` (recommended; e.g. `arm64-osx`, `x64-windows`)
+
+### CMake (preferred)
+```bash
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+cmake --build build
+```
+
+### qmake (legacy)
+```bash
+qmake
+make
+```
 
 ## Usage
 
