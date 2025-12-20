@@ -36,6 +36,9 @@ HEADERS += \
 FORMS += \
     mainwindow.ui
 
+RESOURCES += \
+    res.qrc
+
 LIBS += \
     -lavformat \
     -lavcodec \
