@@ -9,13 +9,13 @@ class GoproReader
 {
 public:
     GoproReader() = delete;
-    GoproReader(uint32_t timeStamp, ExifData *exifData);
+    GoproReader(double packetFraction, ExifData *exifData);
 
     void extract(QByteArray &data);
 
 private:
     GPMF_stream begin;
-    uint32_t timeStamp;
+    double packetFraction;
     ExifData *exifData;
 
     bool gpsFix();

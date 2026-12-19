@@ -7,8 +7,8 @@
 #include <memory>
 #include <QDateTime>
 
-GoproReader::GoproReader(uint32_t timeStamp, ExifData *exifData) :
-     begin(GPMF_stream()), timeStamp(timeStamp), exifData(exifData)
+GoproReader::GoproReader(double packetFraction, ExifData *exifData) :
+     begin(GPMF_stream()), packetFraction(packetFraction), exifData(exifData)
 {
 }
 
@@ -66,11 +66,10 @@ bool GoproReader::handleGPS()
             scal.lat <= 0 || scal.lon <= 0 || scal.alt <= 0 || scal.speed2 <= 0)
             return false;
 
-        // get closest GPS sample
-        auto gpsSamples = GPMF_Repeat(&strm);
-        auto sample = floor(((double) timeStamp) / (1000.0 / gpsSamples));
-        if (sample > gpsSamples)
-            sample = gpsSamples;
+        const auto count = GPMF_Repeat(&strm);
+        if (!count)
+            return false;
+        const auto sample = uint32_t(packetFraction * count);
 
         // get GPS data
         struct {
@@ -164,8 +163,8 @@ void GoproReader::extract(QByteArray &data)
     if (GPMF_Init(&begin, reinterpret_cast<uint32_t *>(data.data()), data.size()) != GPMF_OK)
         return;
 
-    // GPS
-    if (gpsFix()) {
+    // The final video frames may outlast the telemetry. Only use static tags there.
+    if (packetFraction < 1 && gpsFix()) {
         if (handleGPS())
             exifData->add("Exif.GPSInfo.GPSProcessingMethod", "GPS");
 

@@ -385,34 +385,24 @@ void MediaReader::handle_mdia(AVIOContext *ctx, int64_t rangeBase, int64_t range
     if (!readingGoProMeta)
         return;
 
-    uint64_t ts = timeStamp * 1000;
-
-    auto target = metaTrackSamples.end();
-    uint64_t trackTimestmp = 0;
-    for (auto sample = metaTrackSamples.begin(); sample != metaTrackSamples.end(); sample++) {
-        if (ts >= trackTimestmp && ts <= trackTimestmp + sample->duration) {
-            target = sample;
-            break;
+    // HERO7 GPMF uses millisecond ticks. A boundary belongs to the new packet.
+    const double ts = timeStamp * 1000;
+    uint64_t start = 0;
+    for (const auto &sample : metaTrackSamples) {
+        if (!sample.duration)
+            continue;
+        if (ts >= start && (ts < start + sample.duration || &sample == &metaTrackSamples.back())) {
+            if (!sample.size || sample.size > 16 * 1024 * 1024 ||
+                avio_seek(ctx, sample.offset, SEEK_SET) < 0)
+                return;
+            QByteArray buf(int(sample.size), Qt::Uninitialized);
+            if (avio_read(ctx, reinterpret_cast<unsigned char*>(buf.data()), buf.size()) != buf.size())
+                return;
+            GoproReader gr((ts - start) / sample.duration, md);
+            gr.extract(buf);
+            return;
         }
-        trackTimestmp += sample->duration;
-    }
-
-    decltype(ts) timeOffset;
-
-    if (target == metaTrackSamples.end() && metaTrackSamples.size() > 0) {
-        target = metaTrackSamples.end() - 1;
-        timeOffset = 999; // end of last sample
-    }
-    else
-        timeOffset = ts - trackTimestmp;
-
-    if (target != metaTrackSamples.end()) {
-        QByteArray buf(target->size, Qt::Uninitialized);
-        avio_seek(ctx, target->offset, SEEK_SET);
-        avio_read(ctx, reinterpret_cast<unsigned char*>(buf.data()), target->size);
-
-        GoproReader gr(timeOffset, md);
-        gr.extract(buf);
+        start += sample.duration;
     }
 }
 
