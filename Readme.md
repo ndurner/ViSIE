@@ -87,6 +87,17 @@ ViSIE preserves extensive metadata from the source video, with special handling 
 - GPS timestamp
 - Device name and model
 
+### DJI Osmo Action 6
+- Camera make, model, serial number and firmware from the first `djmd` packet
+- Exposure time, aperture, ISO and color temperature (in EXIF UserComment) from the packet matching the selected frame's presentation timestamp
+- Tested with `dvtm_ac206.proto` recordings. Unrecognized schemas and unmatched frame settings are skipped.
+
+The Osmo reader uses an independent C++ implementation. Thanks to Phil Harvey and the
+[ExifTool contributors](https://github.com/exiftool/exiftool/blob/master/lib/Image/ExifTool/DJI.pm)
+for documenting DJI protobuf field meanings and providing a way to check extracted values.
+[ExifTool is available under the Perl Artistic License or GPL](https://github.com/exiftool/exiftool/blob/master/README).
+ViSIE bundles neither ExifTool code nor a DJI schema.
+
 ### DJI Drones
 - GPS coordinates
 - Aperture value
@@ -95,6 +106,10 @@ ViSIE preserves extensive metadata from the source video, with special handling 
 - Exposure bias
 - Digital zoom ratio
 - Speed data
+
+### Shared metadata
+
+Exported stills can include the camera serial number and GPS coordinates. Check these tags before sharing images publicly.
 
 Additional metadata preserved for all sources:
 - Color space information

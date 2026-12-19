@@ -32,6 +32,7 @@ set(PROJECT_SOURCES
     mediareader.cpp
     mediareader.h
     goproreader.h goproreader.cpp
+    osmoreader.h osmoreader.cpp
     gpmf-parser/GPMF_parser.c
     exiv2wrapper/exiv2wrapper.h
     filewriter.h filewriter.cpp

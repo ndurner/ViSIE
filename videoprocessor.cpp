@@ -11,6 +11,7 @@
 
 #include "scopedresource.h"
 #include "mediareader.h"
+#include "osmoreader.h"
 #include "heifwriter.h"
 
 VideoProcessor::VideoProcessor(QObject *parent) : QObject(parent)
@@ -354,6 +355,7 @@ void VideoProcessor::extractMeta(ExifData &exif, QString &iccFileName,
     const auto position = avio_tell(ctx->pb);
     MediaReader reader(ctx->pb, &exif, ctx->streams[videoStrm]->id, timeStamp);
     reader.extract();
+    extractOsmoMetadata(ctx, ctx->streams[videoStrm], curFrm->frm->best_effort_timestamp, exif);
     if (position >= 0 && avio_seek(ctx->pb, position, SEEK_SET) < 0)
         qWarning() << "cannot restore video position after metadata extraction";
     color = reader.color();

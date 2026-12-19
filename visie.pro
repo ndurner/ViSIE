@@ -5,7 +5,7 @@ QT       += core gui
 
 greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
 
-CONFIG += c++11
+CONFIG += c++17
 
 # You can make your code fail to compile if it uses deprecated APIs.
 # In order to do so, uncomment the following line.
@@ -17,7 +17,7 @@ SOURCES += \
     scopedresource.cpp \
     videoprocessor.cpp \
     mediareader.cpp \
-    goproreader.cpp \
+    goproreader.cpp osmoreader.cpp \
     gpmf-parser/GPMF_parser.c \
     filewriter.cpp \
     heifwriter.cpp \
@@ -28,7 +28,7 @@ HEADERS += \
     scopedresource.h \
     videoprocessor.h \
     mediareader.h \
-    goproreader.h \
+    goproreader.h osmoreader.h \
     exiv2wrapper/exiv2wrapper.h \
     filewriter.h \
     heifwriter.h
