@@ -56,7 +56,12 @@ bool HeifWriter::save(AVFrame *frm, QString fileName, std::future<void> &metaDat
     if (!n_channels)
         return false;
 
-    std::unique_ptr<heif_color_profile_nclx> cp(new heif_color_profile_nclx);
+    std::unique_ptr<heif_color_profile_nclx, decltype(&heif_nclx_color_profile_free)>
+        cp(heif_nclx_color_profile_alloc(), heif_nclx_color_profile_free);
+    std::unique_ptr<heif_encoding_options, decltype(&heif_encoding_options_free)>
+        options(heif_encoding_options_alloc(), heif_encoding_options_free);
+    if (!cp || !options)
+        return false;
     metaDataReady.wait();
     setColorProfile(cp.get(), colr);
 
@@ -97,20 +102,6 @@ bool HeifWriter::save(AVFrame *frm, QString fileName, std::future<void> &metaDat
         }
     }
 
-    // encode
-    ScopedResource<heif_image_handle, heif_error> imgH(
-        [&](heif_image_handle *&imgH, heif_error &err) {
-            err = heif_context_encode_image(hCtx.get(), img.get(), encPtr.get(), nullptr, &imgH);
-        },
-        [](heif_image_handle *imgH, const heif_error &err) {
-            if (err.code == heif_error_Ok)
-                heif_image_handle_release(imgH);
-        });
-    if (imgH.error().code != heif_error_Ok) {
-        qCritical() << "encoder error:" << imgH.error().message;
-        return false;
-    }
-
     auto perr = heif_image_set_nclx_color_profile(img.get(), cp.get());
     if (perr.code != heif_error_Ok) {
         qCritical() << "setting color profile failed:" << perr.message;
@@ -121,12 +112,35 @@ bool HeifWriter::save(AVFrame *frm, QString fileName, std::future<void> &metaDat
         qDebug() << "embedding color profile" << iccFileName;
 
         QFile iccFile(iccFileName);
-        iccFile.open(QIODevice::ReadOnly);
-        auto icc = iccFile.readAll();
-        heif_image_set_raw_color_profile(img.get(), "prof", icc.constData(), icc.size());
+        if (!iccFile.open(QIODevice::ReadOnly)) {
+            qCritical() << "cannot open color profile" << iccFileName;
+            return false;
+        }
+        const auto icc = iccFile.readAll();
+        perr = heif_image_set_raw_color_profile(img.get(), "prof", icc.constData(), icc.size());
+        if (perr.code != heif_error_Ok) {
+            qCritical() << "setting ICC profile failed:" << perr.message;
+            return false;
+        }
     }
-    else
-        qWarning() << "no color profile embedded for trc" << frm->color_trc;
+
+    options->output_nclx_profile = cp.get();
+    options->macOS_compatibility_workaround_no_nclx_profile = false;
+    options->save_two_colr_boxes_when_ICC_and_nclx_available = true;
+
+    // encode
+    ScopedResource<heif_image_handle, heif_error> imgH(
+        [&](heif_image_handle *&imgH, heif_error &err) {
+            err = heif_context_encode_image(hCtx.get(), img.get(), encPtr.get(), options.get(), &imgH);
+        },
+        [](heif_image_handle *imgH, const heif_error &err) {
+            if (err.code == heif_error_Ok)
+                heif_image_handle_release(imgH);
+        });
+    if (imgH.error().code != heif_error_Ok) {
+        qCritical() << "encoder error:" << imgH.error().message;
+        return false;
+    }
 
     perr = addMeta(hCtx.get(), imgH.get(), exifData);
     Q_ASSERT_X(perr.code == 0, "", perr.message);
