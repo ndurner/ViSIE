@@ -383,11 +383,15 @@ void VideoProcessor::extractMeta(ExifData &exif, QString &iccFileName,
     color = rd->color();
     const auto frame = curFrm->frm;
     const auto stream = ctx->streams[videoStrm]->codecpar;
-    // FFmpeg and nclx use the same H.273 code points. Resolve each independently.
-    auto resolve = [](int decoded, int codec, int unspecified, unsigned int container) {
-        if (decoded != unspecified)
-            return static_cast<unsigned int>(decoded);
-        return codec != unspecified ? static_cast<unsigned int>(codec) : container;
+    // Keep a complete track description together when frame tags are partial
+    // (e.g. Osmo Action 6 reports unspecified primaries and SMPTE 170M).
+    const bool completeFrame = frame->color_primaries != AVCOL_PRI_UNSPECIFIED &&
+                               frame->color_trc != AVCOL_TRC_UNSPECIFIED &&
+                               frame->colorspace != AVCOL_SPC_UNSPECIFIED;
+    auto resolve = [completeFrame](int decoded, int codec, int unspecified, unsigned int container) {
+        if (!completeFrame && codec != unspecified)
+            return static_cast<unsigned int>(codec);
+        return decoded != unspecified ? static_cast<unsigned int>(decoded) : container;
     };
     color.primaries = resolve(frame->color_primaries, stream->color_primaries,
                               AVCOL_PRI_UNSPECIFIED, color.primaries);
