@@ -131,6 +131,10 @@ rotation across two frame intervals around the selected frame (one-sided at
 clip boundaries). This accounts for repeated attitudes in 60 fps footage.
 Time remapping and stabilization can affect these estimates.
 
+`EstimatedExposureRotationDegrees` multiplies angular speed by exposure time
+and converts radians to degrees. It assumes constant rotation. Stabilization,
+subject motion and focal length also affect visible blur.
+
 Osmo `PitchDegrees` and `RollDegrees` use the Z-Y-X decomposition of the recorded
 attitude. GoPro `EstimatedPitchDegrees` and `EstimatedRollDegrees` assume X right,
 Y forward and Z up. They use apparent gravity only within 10% of 1 g. Sustained

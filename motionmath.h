@@ -2,10 +2,20 @@
 
 #include <array>
 #include <cmath>
+#include <map>
+#include <string>
 
 namespace Motion {
 using Quaternion = std::array<double, 4>; // W, X, Y, Z
 constexpr double degrees = 57.29577951308232;
+
+// Constant-rate approximation. This describes camera movement before stabilization.
+inline void estimateSweep(std::map<std::string, double> &motion, double seconds)
+{
+    const auto speed = motion.find("AngularSpeed");
+    if (speed != motion.end() && seconds > 0 && seconds <= 4)
+        motion["EstimatedExposureRotationDegrees"] = speed->second * seconds * degrees;
+}
 
 struct Tilt {
     double pitch;

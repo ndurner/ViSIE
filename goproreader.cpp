@@ -254,8 +254,10 @@ void GoproReader::handleMotion()
 void GoproReader::handleExposure()
 {
     const double seconds = sampleValue('TUHS'); // SHUT
-    if (seconds >= 1e-9 && seconds <= 4)
+    if (seconds >= 1e-9 && seconds <= 4) {
+        Motion::estimateSweep(exifData->motion, seconds);
         exifData->add("Exif.Photo.ExposureTime", qRound64(seconds * 1e9), 1000000000);
+    }
 
     const double iso = sampleValue('EOSI'); // ISOE
     if (iso >= 1 && iso <= 65535)
@@ -310,8 +312,8 @@ void GoproReader::extract(QByteArray &data)
     }
 
     if (packetFraction < 1) {
-        handleExposure();
         handleMotion();
+        handleExposure();
     }
     handleDeviceName();
 }

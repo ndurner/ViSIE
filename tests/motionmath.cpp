@@ -19,4 +19,10 @@ int main()
     assert(rate == Motion::angularVelocity(start, {-h, 0, -h, 0}, 0.5));
     const auto still = Motion::angularVelocity(start, {-1, 0, 0, 0}, 1);
     assert(std::hypot(still[0], still[1], still[2]) == 0);
+    std::map<std::string, double> motion;
+    Motion::estimateSweep(motion, 0.01);
+    assert(motion.empty());
+    motion["AngularSpeed"] = rate[1];
+    Motion::estimateSweep(motion, 0.01);
+    assert(std::abs(motion.at("EstimatedExposureRotationDegrees") - 1.8) < 1e-8);
 }

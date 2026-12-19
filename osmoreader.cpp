@@ -171,8 +171,11 @@ void exposure(Bytes settings, ExifData &exif)
         auto pair = field(field(settings, id), 1);
         uint64_t n, d;
         if (varint(pair, n) && varint(pair, d) && pair.empty() &&
-            n && d && n <= UINT32_MAX && d <= UINT32_MAX)
+            n && d && n <= UINT32_MAX && d <= UINT32_MAX) {
             exif.add(key, n, d);
+            if (id == 4)
+                Motion::estimateSweep(exif.motion, double(n) / d);
+        }
     };
     rational(4, "Exif.Photo.ExposureTime");
     rational(15, "Exif.Photo.FNumber");
@@ -222,8 +225,8 @@ void extractOsmoMetadata(AVFormatContext *input, const AVStream *video, int64_t 
         if (entry && entry->timestamp == timestamp) {
             const auto frame = packet(input->pb, entry);
             const auto settings = field(field(frame, 3), 2);
-            exposure(settings, exif);
             sensors(settings, exif, input->pb, stream, index);
+            exposure(settings, exif);
         }
         return;
     }
