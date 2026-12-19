@@ -136,16 +136,19 @@ void GoproReader::handleGPSTime()
 
     GPMF_CopyState(&begin, &strm);
     if (GPMF_FindNext(&strm, 'USPG', GPMF_RECURSE_LEVELS) == GPMF_OK) {
-        auto bufsize = GPMF_FormattedDataSize(&strm);
-        auto repeats = GPMF_Repeat(&strm);
-        QByteArray buf(bufsize, Qt::Uninitialized);
-        GPMF_FormattedData(&strm, buf.data(), buf.capacity(), 0, repeats);
-        auto dateStr = QString::fromLatin1(buf);
-        auto date = QDateTime::fromString(dateStr, "yyMMddhhmmss.zzz");
+        char utc[16];
+        if (GPMF_FormattedDataSize(&strm) != sizeof(utc) ||
+            GPMF_FormattedData(&strm, utc, sizeof(utc), 0, 1) != GPMF_OK)
+            return;
 
-        if (date.isValid()) {
-            exifData->add("Exif.GPSInfo.GPSDateStamp", date.toString("yyyy:MM:dd").toLatin1().data());
-            exifData->add("Exif.GPSInfo.GPSTimeStamp", date.toString("hh:mm:ss").toLatin1().data());
+        // GPSU uses two-digit years. Qt defaults to the 1900s.
+        const auto stamp = QStringLiteral("20") + QString::fromLatin1(utc, sizeof(utc));
+        const auto date = QDate::fromString(stamp.left(8), "yyyyMMdd");
+        const auto time = QTime::fromString(stamp.mid(8), "hhmmss.zzz");
+        if (date.isValid() && time.isValid()) {
+            exifData->add("Exif.GPSInfo.GPSDateStamp", date.toString("yyyy:MM:dd").toStdString());
+            exifData->add("Exif.GPSInfo.GPSTimeStamp", {time.hour(), 1}, {time.minute(), 1},
+                          {time.second() * 1000 + time.msec(), 1000});
         }
     }
 }
