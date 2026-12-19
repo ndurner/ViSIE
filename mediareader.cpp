@@ -39,12 +39,12 @@ void MediaReader::gps2Exif(ExifData *exifData, double lat, double lon)
     for (auto comp: {std::make_pair("Exif.GPSInfo.GPSLatitude", lat),
                     std::make_pair("Exif.GPSInfo.GPSLongitude", lon)})
     {
-        const auto decDeg = std::abs(comp.second);
-        const auto deg = floor(decDeg);
-        const auto min = floor((decDeg - deg) * 60.0);
-        const auto sec = floor((decDeg - deg - min / 60.0) * 3600.0);
-
-        exifData->add(comp.first, std::make_pair(deg, 1), std::make_pair(min, 1), std::make_pair(sec, 1));
+        // Round before splitting degrees and minutes so seconds never reach 60.
+        constexpr unsigned scale = 1000000;
+        const auto ticks = qRound64(std::abs(comp.second) * 3600 * scale);
+        const auto minutes = ticks / (60 * scale);
+        exifData->add(comp.first, {minutes / 60, 1}, {minutes % 60, 1},
+                      {ticks % (60 * scale), scale});
     }
 }
 
