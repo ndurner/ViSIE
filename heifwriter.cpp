@@ -1,6 +1,8 @@
 #include "heifwriter.h"
 #include "scopedresource.h"
 
+#include <cstdlib>
+#include <cstring>
 #include <QDebug>
 #include <QFile>
 #include <QStandardPaths>
@@ -74,12 +76,23 @@ bool HeifWriter::save(AVFrame *frm, QString fileName, std::future<void> &metaDat
     }
 
     for (int i = 0; i < n_channels; i++) {
+        err = heif_image_add_plane(img.get(), channels[i], widths[i], heights[i], depths[i]);
+        if (err.code != heif_error_Ok) {
+            qCritical() << "plane allocation failed:" << err.message;
+            return false;
+        }
         int stride;
-        heif_image_add_plane(img.get(), channels[i], widths[i], heights[i], depths[i]);
         auto planeData = heif_image_get_plane(img.get(), channels[i], &stride);
-        for (int h = 0; h < heights[i]; h++) {
-            memcpy(planeData + (stride * h), frm->data[i] + (frm->linesize[i] * h),
-                   stride);
+        const auto rowBytes = size_t(widths[i]) * ((depths[i] + 7) / 8);
+        const auto sourceStride = ptrdiff_t(frm->linesize[i]);
+        if (!planeData || !frm->data[i] || stride <= 0 || size_t(stride) < rowBytes ||
+            size_t(std::abs(sourceStride)) < rowBytes) {
+            qCritical() << "invalid plane layout" << i;
+            return false;
+        }
+        for (int row = 0; row < heights[i]; ++row) {
+            memcpy(planeData + ptrdiff_t(stride) * row,
+                   frm->data[i] + sourceStride * row, rowBytes);
         }
     }
 
