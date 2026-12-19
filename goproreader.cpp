@@ -180,11 +180,20 @@ double GoproReader::sampleValue(uint32_t key)
 void GoproReader::handleMotion()
 {
     auto &motion = exifData->motion;
-    auto sensor = [&](uint32_t key, const std::string &name) {
-        GPMF_stream stream;
+    auto sample = [&](uint32_t key, GPMF_stream &stream, double *v, unsigned size) {
         GPMF_CopyState(&begin, &stream);
         if (GPMF_FindNext(&stream, key, GPMF_RECURSE_LEVELS) != GPMF_OK ||
-            GPMF_ElementsInStruct(&stream) != 3)
+            GPMF_ElementsInStruct(&stream) != size)
+            return false;
+        const auto count = GPMF_Repeat(&stream);
+        return count && GPMF_ScaledData(&stream, v, size * sizeof(double),
+                                        uint32_t(packetFraction * count), 1, GPMF_TYPE_DOUBLE) == GPMF_OK;
+    };
+
+    auto sensor = [&](uint32_t key, const std::string &name) {
+        GPMF_stream stream;
+        double v[3]{};
+        if (!sample(key, stream, v, 3) || !std::isfinite(std::hypot(v[0], v[1], v[2])))
             return;
 
         // GPMF_ScaledData applies the ORIN -> ORIO transform. Only label
@@ -198,17 +207,30 @@ void GoproReader::handleMotion()
         if (!order.contains('X') || !order.contains('Y') || !order.contains('Z'))
             return;
 
-        const auto count = GPMF_Repeat(&stream);
-        double v[3]{};
-        if (!count || GPMF_ScaledData(&stream, v, sizeof(v), uint32_t(packetFraction * count),
-                                      1, GPMF_TYPE_DOUBLE) != GPMF_OK ||
-            !std::isfinite(std::hypot(v[0], v[1], v[2])))
-            return;
         for (int i = 0; i < 3; ++i)
             motion[name + order.at(i)] = v[i];
     };
     sensor(STR2FOURCC("ACCL"), "Acceleration");
     sensor(STR2FOURCC("GYRO"), "AngularVelocity");
+
+    // GRAV, CORI and IORI have their own coordinate conventions. Keep
+    // component order intact and skip zero-filled startup samples.
+    auto unitVector = [&](uint32_t key, const std::string &name, unsigned size) {
+        GPMF_stream stream;
+        double v[4]{};
+        if (!sample(key, stream, v, size))
+            return;
+        double norm = 0;
+        for (unsigned i = 0; i < size; ++i)
+            norm += v[i] * v[i];
+        if (std::abs(norm - 1) < 0.01) {
+            for (unsigned i = 0; i < size; ++i)
+                motion[name + std::to_string(i)] = v[i];
+        }
+    };
+    unitVector(STR2FOURCC("GRAV"), "Gravity", 3);
+    unitVector(STR2FOURCC("CORI"), "CameraOrientation", 4);
+    unitVector(STR2FOURCC("IORI"), "ImageOrientation", 4);
 }
 
 void GoproReader::handleExposure()

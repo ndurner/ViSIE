@@ -119,6 +119,9 @@ HEIC stills with sensor data include a frame snapshot in the ViSIE XMP namespace
 - GoPro `AccelerationX/Y/Z` (m/s², including gravity) and `AngularVelocityX/Y/Z` (rad/s)
   use the output axes declared by GPMF. Each stream is sampled at the frame's
   fractional position in its packet, assuming evenly spaced readings.
+- When recorded, GoPro `Gravity0…2` (GRAV), `CameraOrientation0…3` (CORI, relative
+  to capture start) and `ImageOrientation0…3` (IORI, relative to the camera)
+  preserve unit vectors and quaternions in GPMF component order.
 - `GPSSpeed3D` (m/s) includes vertical motion when GPS5 has a fix. EXIF GPSSpeed
   remains the horizontal speed in km/h.
 
