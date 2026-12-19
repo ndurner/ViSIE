@@ -113,6 +113,9 @@ HEIC stills with sensor data include a frame snapshot in the ViSIE XMP namespace
 (`https://ndurner.github.io/ViSIE/motion/1.0/`). Inspect it with
 `exiftool -G1 -s -XMP:all photo.heic`.
 
+- Osmo Action 6 `AccelerationX/Y/Z` uses DJI axes, converted from g to m/s².
+  `AttitudeW/X/Y/Z` preserves the recorded unit quaternion in source order.
+  Its reference direction is camera-specific. It does not establish true north.
 - GoPro `AccelerationX/Y/Z` (m/s², including gravity) and `AngularVelocityX/Y/Z` (rad/s)
   use the output axes declared by GPMF. Each stream is sampled at the frame's
   fractional position in its packet, assuming evenly spaced readings.

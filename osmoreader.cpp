@@ -1,6 +1,7 @@
 #include "osmoreader.h"
 #include "exiv2wrapper/exiv2wrapper.h"
 
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <string_view>
@@ -75,6 +76,51 @@ std::string packet(AVIOContext *io, const AVIndexEntry *entry)
     return data;
 }
 
+bool floatField(Bytes message, unsigned id, float &value)
+{
+    const auto bytes = field(message, id, 5);
+    if (bytes.size() != 4)
+        return false;
+    const uint32_t bits = AV_RL32(bytes.data());
+    std::memcpy(&value, &bits, sizeof(value));
+    return std::isfinite(value);
+}
+
+using Quaternion = std::array<double, 4>;
+
+bool attitude(Bytes settings, Quaternion &q)
+{
+    const auto message = field(settings, 9);
+    double norm = 0;
+    for (unsigned i = 0; i < q.size(); ++i) {
+        float value;
+        if (!floatField(message, i + 1, value))
+            return false;
+        q[i] = value;
+        norm += q[i] * q[i];
+    }
+    return std::abs(norm - 1) < 0.01;
+}
+
+void sensors(Bytes settings, ExifData &exif)
+{
+    const auto acceleration = field(settings, 10);
+    float x, y, z;
+    if (floatField(acceleration, 2, x) && floatField(acceleration, 3, y) &&
+        floatField(acceleration, 4, z)) {
+        // AC206 reports acceleration in g. Keep DJI's native axis convention.
+        exif.motion["AccelerationX"] = x * 9.80665;
+        exif.motion["AccelerationY"] = y * 9.80665;
+        exif.motion["AccelerationZ"] = z * 9.80665;
+    }
+
+    Quaternion q;
+    if (attitude(settings, q)) {
+        for (unsigned i = 0; i < q.size(); ++i)
+            exif.motion[std::string("Attitude") + "WXYZ"[i]] = q[i];
+    }
+}
+
 // Field meanings researched using Phil Harvey and contributors' ExifTool DJI.pm
 // https://github.com/exiftool/exiftool/blob/master/lib/Image/ExifTool/DJI.pm
 // and verified against Osmo Action 6 recordings. No generated DJI schema required.
@@ -90,14 +136,9 @@ void exposure(Bytes settings, ExifData &exif)
     rational(4, "Exif.Photo.ExposureTime");
     rational(15, "Exif.Photo.FNumber");
 
-    const auto sensitivity = field(field(settings, 3), 1, 5);
-    if (sensitivity.size() == 4) {
-        const uint32_t bits = AV_RL32(sensitivity.data());
-        float iso;
-        std::memcpy(&iso, &bits, sizeof(iso));
-        if (iso >= 1 && iso <= 65535)
-            exif.add("Exif.Photo.ISOSpeedRatings", uint16_t(std::round(iso)));
-    }
+    float iso;
+    if (floatField(field(settings, 3), 1, iso) && iso >= 1 && iso <= 65535)
+        exif.add("Exif.Photo.ISOSpeedRatings", uint16_t(std::round(iso)));
 
     auto balance = field(field(settings, 6), 1, 0);
     uint64_t kelvin;
@@ -136,7 +177,9 @@ void extractOsmoMetadata(AVFormatContext *input, const AVStream *video, int64_t 
         const auto entry = avformat_index_get_entry_from_timestamp(stream, timestamp, AVSEEK_FLAG_ANY);
         if (entry && entry->timestamp == timestamp) {
             const auto frame = packet(input->pb, entry);
-            exposure(field(field(frame, 3), 2), exif);
+            const auto settings = field(field(frame, 3), 2);
+            exposure(settings, exif);
+            sensors(settings, exif);
         }
         return;
     }
