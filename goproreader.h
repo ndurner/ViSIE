@@ -18,6 +18,8 @@ private:
     double packetFraction;
     ExifData *exifData;
 
+    double sampleValue(uint32_t key);
+    void handleExposure();
     bool gpsFix();
     bool handleGPS();
     void handleDOP();

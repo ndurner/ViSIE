@@ -158,6 +158,38 @@ void GoproReader::handleDeviceName()
     }
 }
 
+double GoproReader::sampleValue(uint32_t key)
+{
+    GPMF_stream stream;
+    GPMF_CopyState(&begin, &stream);
+    if (GPMF_FindNext(&stream, key, GPMF_RECURSE_LEVELS) != GPMF_OK ||
+        GPMF_ElementsInStruct(&stream) != 1)
+        return 0;
+
+    // Each sensor can have a different sample rate within the packet.
+    const auto count = GPMF_Repeat(&stream);
+    double value = 0;
+    if (!count || GPMF_ScaledData(&stream, &value, sizeof(value),
+                                   uint32_t(packetFraction * count), 1, GPMF_TYPE_DOUBLE) != GPMF_OK)
+        return 0;
+    return value;
+}
+
+void GoproReader::handleExposure()
+{
+    const double seconds = sampleValue('TUHS'); // SHUT
+    if (seconds >= 1e-9 && seconds <= 4)
+        exifData->add("Exif.Photo.ExposureTime", qRound64(seconds * 1e9), 1000000000);
+
+    const double iso = sampleValue('EOSI'); // ISOE
+    if (iso >= 1 && iso <= 65535)
+        exifData->add("Exif.Photo.ISOSpeedRatings", uint16_t(qRound(iso)));
+
+    const double kelvin = sampleValue('LABW'); // WBAL
+    if (kelvin >= 1000 && kelvin <= 50000)
+        exifData->add("Exif.Photo.UserComment", "Color temperature: " + std::to_string(qRound(kelvin)) + " K");
+}
+
 void GoproReader::extract(QByteArray &data)
 {
     if (GPMF_Init(&begin, reinterpret_cast<uint32_t *>(data.data()), data.size()) != GPMF_OK)
@@ -172,6 +204,7 @@ void GoproReader::extract(QByteArray &data)
         handleGPSTime();
     }
 
-    // device name
+    if (packetFraction < 1)
+        handleExposure();
     handleDeviceName();
 }
