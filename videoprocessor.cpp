@@ -402,28 +402,13 @@ void VideoProcessor::extractMeta(ExifData &exif, QString &iccFileName,
     else if (range != AVCOL_RANGE_UNSPECIFIED)
         color.fullRange = range == AVCOL_RANGE_JPEG;
 
-    // base color profile selection based on primaries, https://forum.doom9.org/showthread.php?t=168424
-    switch (color.primaries)
-    {
-        case 1:
-            iccFileName = ":/icc/ITU-R_BT709.icc";
-            break;
-        case 9:
-            iccFileName = ":/icc/ITU-R_BT2020.icc";
-            break;
-        default:
-            // libavformat may be wrong (OnePlus) but use it as a fallback
-            switch (curFrm->frm->color_trc) {
-                case AVCOL_TRC_BT709:
-                    iccFileName = ":/icc/ITU-R_BT709.icc";
-                    break;
-                case AVCOL_TRC_BT2020_10:
-                    iccFileName = ":/icc/ITU-R_BT2020.icc";
-                    break;
-                default:
-                    ;
-            }
-    }
+    // HLG and PQ are described by nclx. An SDR ICC profile would override them.
+    iccFileName.clear();
+    if (color.primaries == AVCOL_PRI_BT709 && color.transfer == AVCOL_TRC_BT709)
+        iccFileName = ":/icc/ITU-R_BT709.icc";
+    else if (color.primaries == AVCOL_PRI_BT2020 &&
+             (color.transfer == AVCOL_TRC_BT2020_10 || color.transfer == AVCOL_TRC_BT2020_12))
+        iccFileName = ":/icc/ITU-R_BT2020.icc";
 
     delete rd;
 }
