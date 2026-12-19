@@ -351,9 +351,12 @@ void VideoProcessor::extractMeta(ExifData &exif, QString &iccFileName,
     // BMFF content
     auto timeBase = &this->ctx->streams[videoStrm]->time_base;
     auto timeStamp = double(curFrm->frm->best_effort_timestamp * timeBase->num) / timeBase->den;
-    auto rd = new MediaReader(this->ctx->pb, &exif, this->ctx->streams[videoStrm]->id, timeStamp);
-    rd->extract();
-    color = rd->color();
+    const auto position = avio_tell(ctx->pb);
+    MediaReader reader(ctx->pb, &exif, ctx->streams[videoStrm]->id, timeStamp);
+    reader.extract();
+    if (position >= 0 && avio_seek(ctx->pb, position, SEEK_SET) < 0)
+        qWarning() << "cannot restore video position after metadata extraction";
+    color = reader.color();
     const auto frame = curFrm->frm;
     const auto stream = ctx->streams[videoStrm]->codecpar;
     // Keep a complete track description together when frame tags are partial
@@ -391,8 +394,6 @@ void VideoProcessor::extractMeta(ExifData &exif, QString &iccFileName,
     } else if (color.primaries == AVCOL_PRI_BT2020 &&
              (color.transfer == AVCOL_TRC_BT2020_10 || color.transfer == AVCOL_TRC_BT2020_12))
         iccFileName = ":/icc/ITU-R_BT2020.icc";
-
-    delete rd;
 }
 
 
