@@ -249,7 +249,7 @@ void HeifWriter::setColorProfile(heif_color_profile_nclx *cp, ColorParams &color
             break;
     }
 
-    cp->full_range_flag = true;
+    cp->full_range_flag = color.fullRange;
 }
 
 heif_error HeifWriter::addMeta(heif_context *ctx, heif_image_handle *hndl, const ExifData &exif)

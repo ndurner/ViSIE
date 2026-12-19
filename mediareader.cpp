@@ -280,6 +280,8 @@ void MediaReader::handle_colr(AVIOContext *ctx, int64_t rangeEnd)
     colorParams.primaries = avio_rb16(ctx);
     colorParams.transfer = avio_rb16(ctx);
     colorParams.matrix = avio_rb16(ctx);
+    if (paramType == 'nclx' && pos + 11 <= rangeEnd)
+        colorParams.fullRange = (avio_r8(ctx) & 0x80) != 0;
 }
 
 void MediaReader::handle_hdlr(AVIOContext *ctx, int64_t rangeBase, int64_t rangeEnd)

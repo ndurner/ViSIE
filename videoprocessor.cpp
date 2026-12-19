@@ -381,6 +381,14 @@ void VideoProcessor::extractMeta(ExifData &exif, QString &iccFileName,
     auto rd = new MediaReader(this->ctx->pb, &exif, this->ctx->streams[videoStrm]->id, timeStamp);
     rd->extract();
     color = rd->color();
+    const auto frame = curFrm->frm;
+    const auto stream = ctx->streams[videoStrm]->codecpar;
+    const auto range = frame->color_range == AVCOL_RANGE_UNSPECIFIED
+        ? stream->color_range : frame->color_range;
+    if (frame->format == AV_PIX_FMT_YUVJ420P)
+        color.fullRange = true;
+    else if (range != AVCOL_RANGE_UNSPECIFIED)
+        color.fullRange = range == AVCOL_RANGE_JPEG;
 
     // base color profile selection based on primaries, https://forum.doom9.org/showthread.php?t=168424
     switch (color.primaries)
