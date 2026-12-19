@@ -164,15 +164,16 @@ void HeifWriter::setHeifColor(AVFrame *frm, heif_colorspace &space, heif_chroma 
     switch(frm->format) {
         case AV_PIX_FMT_YUVJ420P:
         case AV_PIX_FMT_YUV420P:
+        case AV_PIX_FMT_YUV420P10:
             n_channels = 3;
             space = heif_colorspace_YCbCr;
             chroma = heif_chroma_420;
             channels[0] = heif_channel_Y;
-            depths[0] = 8;
+            depths[0] = frm->format == AV_PIX_FMT_YUV420P10 ? 10 : 8;
             widths[0] = frm->width;
             heights[0] = frm->height;
             channels[1] = heif_channel_Cb;
-            depths[1] = 8;
+            depths[1] = depths[0];
             widths[1] = (frm->width + 1) / 2;
             heights[1] = (frm->height + 1) / 2;
             channels[2] = heif_channel_Cr;
