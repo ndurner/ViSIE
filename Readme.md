@@ -125,6 +125,12 @@ HEIC stills with sensor data include a frame snapshot in the ViSIE XMP namespace
 - `GPSSpeed3D` (m/s) includes vertical motion when GPS5 has a fix. EXIF GPSSpeed
   remains the horizontal speed in km/h.
 
+`AngularSpeed` (rad/s) is the magnitude of the GoPro gyro sample or the Osmo
+`EstimatedAngularVelocityX/Y/Z` (rad/s). The Osmo estimate uses the shortest
+rotation across two frame intervals around the selected frame (one-sided at
+clip boundaries). This accounts for repeated attitudes in 60 fps footage.
+Time remapping and stabilization can affect these estimates.
+
 Osmo `PitchDegrees` and `RollDegrees` use the Z-Y-X decomposition of the recorded
 attitude. GoPro `EstimatedPitchDegrees` and `EstimatedRollDegrees` assume X right,
 Y forward and Z up. They use apparent gravity only within 10% of 1 g. Sustained

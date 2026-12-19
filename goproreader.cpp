@@ -214,6 +214,10 @@ void GoproReader::handleMotion()
     sensor(STR2FOURCC("ACCL"), "Acceleration");
     sensor(STR2FOURCC("GYRO"), "AngularVelocity");
 
+    if (motion.count("AngularVelocityX"))
+        motion["AngularSpeed"] = std::hypot(motion.at("AngularVelocityX"), motion.at("AngularVelocityY"),
+                                             motion.at("AngularVelocityZ"));
+
     if (motion.count("AccelerationX")) {
         const auto x = motion.at("AccelerationX");
         const auto y = motion.at("AccelerationY");

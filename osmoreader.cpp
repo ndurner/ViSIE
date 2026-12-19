@@ -2,6 +2,7 @@
 #include "exiv2wrapper/exiv2wrapper.h"
 
 #include "motionmath.h"
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <string_view>
@@ -102,7 +103,42 @@ bool attitude(Bytes settings, Quaternion &q)
     return std::abs(norm - 1) < 0.01;
 }
 
-void sensors(Bytes settings, ExifData &exif)
+void estimateRate(AVIOContext *io, AVStream *stream, int index, const Quaternion &q, ExifData &exif)
+{
+    const int count = avformat_index_get_entries_count(stream);
+    if (count < 2)
+        return;
+
+    // 60 fps AC206 recordings repeat each attitude twice. Span two frame
+    // intervals to avoid alternating zero and double-speed estimates.
+    const int left = std::clamp(index - 1, 0, std::max(0, count - 3));
+    const int right = std::min(left + 2, count - 1);
+    const auto first = avformat_index_get_entry(stream, left);
+    const auto last = avformat_index_get_entry(stream, right);
+    if (!first || !last)
+        return;
+    const double dt = (double(last->timestamp) - first->timestamp) * av_q2d(stream->time_base);
+    if (!(dt > 0 && dt <= 0.1))
+        return;
+
+    auto read = [&](int position, const AVIndexEntry *entry, Quaternion &out) {
+        if (position == index) {
+            out = q;
+            return true;
+        }
+        const auto bytes = packet(io, entry);
+        return attitude(field(field(bytes, 3), 2), out);
+    };
+    Quaternion a, b;
+    if (!read(left, first, a) || !read(right, last, b))
+        return;
+    const auto rate = Motion::angularVelocity(a, b, dt);
+    for (unsigned i = 0; i < rate.size(); ++i)
+        exif.motion[std::string("EstimatedAngularVelocity") + "XYZ"[i]] = rate[i];
+    exif.motion["AngularSpeed"] = std::hypot(rate[0], rate[1], rate[2]);
+}
+
+void sensors(Bytes settings, ExifData &exif, AVIOContext *io, AVStream *stream, int index)
 {
     const auto acceleration = field(settings, 10);
     float x, y, z;
@@ -116,6 +152,7 @@ void sensors(Bytes settings, ExifData &exif)
 
     Quaternion q;
     if (attitude(settings, q)) {
+        estimateRate(io, stream, index, q, exif);
         const auto tilt = Motion::attitudeTilt(q);
         exif.motion["PitchDegrees"] = tilt.pitch;
         if (tilt.rollDefined)
@@ -178,12 +215,15 @@ void extractOsmoMetadata(AVFormatContext *input, const AVStream *video, int64_t 
         if (pts == AV_NOPTS_VALUE)
             return;
         const auto timestamp = av_rescale_q(pts, video->time_base, stream->time_base);
-        const auto entry = avformat_index_get_entry_from_timestamp(stream, timestamp, AVSEEK_FLAG_ANY);
+        const int index = av_index_search_timestamp(stream, timestamp, AVSEEK_FLAG_ANY);
+        if (index < 0)
+            return;
+        const auto entry = avformat_index_get_entry(stream, index);
         if (entry && entry->timestamp == timestamp) {
             const auto frame = packet(input->pb, entry);
             const auto settings = field(field(frame, 3), 2);
             exposure(settings, exif);
-            sensors(settings, exif);
+            sensors(settings, exif, input->pb, stream, index);
         }
         return;
     }

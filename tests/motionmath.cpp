@@ -13,4 +13,10 @@ int main()
     assert(!vertical.rollDefined && std::abs(vertical.pitch + 90) < 1e-8);
     const auto diagonal = Motion::tilt(0, 1, 1);
     assert(std::abs(diagonal.roll + 45) < 1e-8);
+    const Motion::Quaternion start{1, 0, 0, 0};
+    const auto rate = Motion::angularVelocity(start, {h, 0, h, 0}, 0.5);
+    assert(std::abs(rate[1] * Motion::degrees - 180) < 1e-8);
+    assert(rate == Motion::angularVelocity(start, {-h, 0, -h, 0}, 0.5));
+    const auto still = Motion::angularVelocity(start, {-1, 0, 0, 0}, 1);
+    assert(std::hypot(still[0], still[1], still[2]) == 0);
 }

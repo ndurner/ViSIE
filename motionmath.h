@@ -28,4 +28,22 @@ inline Tilt attitudeTilt(const Quaternion &q)
     const auto [w, x, y, z] = q;
     return tilt(2 * (w*y - x*z), -2 * (w*x + y*z), w*w - x*x - y*y + z*z);
 }
+
+// Shortest rotation from a to b, expressed in the camera axes at a.
+// Multiplying either quaternion by -1 must leave the rate unchanged.
+inline std::array<double, 3> angularVelocity(const Quaternion &a, const Quaternion &b, double seconds)
+{
+    const auto [w, x, y, z] = a;
+    const auto [u, i, j, k] = b;
+    const double scalar = w*u + x*i + y*j + z*k;
+    const double dx = w*i - x*u - y*k + z*j;
+    const double dy = w*j + x*k - y*u - z*i;
+    const double dz = w*k - x*j + y*i - z*u;
+    const double length = std::hypot(dx, dy, dz);
+    if (!length)
+        return {};
+    const double scale = 2 * std::atan2(length, std::abs(scalar)) /
+                         (length * seconds) * (scalar < 0 ? -1 : 1);
+    return {dx * scale, dy * scale, dz * scale};
+}
 }
