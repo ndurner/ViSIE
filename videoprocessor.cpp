@@ -381,9 +381,14 @@ void VideoProcessor::extractMeta(ExifData &exif, QString &iccFileName,
 
     // HLG and PQ are described by nclx. An SDR ICC profile would override them.
     iccFileName.clear();
-    if (color.primaries == AVCOL_PRI_BT709 && color.transfer == AVCOL_TRC_BT709)
+    if (color.primaries == AVCOL_PRI_BT709 && color.transfer == AVCOL_TRC_BT709) {
         iccFileName = ":/icc/ITU-R_BT709.icc";
-    else if (color.primaries == AVCOL_PRI_BT2020 &&
+#ifdef Q_OS_MACOS
+        const QString systemProfile = QStringLiteral("/System/Library/ColorSync/Profiles/ITU-709.icc");
+        if (QFile::exists(systemProfile))
+            iccFileName = systemProfile;
+#endif
+    } else if (color.primaries == AVCOL_PRI_BT2020 &&
              (color.transfer == AVCOL_TRC_BT2020_10 || color.transfer == AVCOL_TRC_BT2020_12))
         iccFileName = ":/icc/ITU-R_BT2020.icc";
 
