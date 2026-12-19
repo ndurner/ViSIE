@@ -21,6 +21,7 @@ private:
 
     double sampleValue(uint32_t key);
     void handleExposure();
+    void handleMotion();
     bool gpsFix();
     bool handleGPS();
     void handleDOP();

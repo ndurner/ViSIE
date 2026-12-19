@@ -107,6 +107,18 @@ ViSIE bundles neither ExifTool code nor a DJI schema.
 - Digital zoom ratio
 - Speed data
 
+### Motion metadata
+
+HEIC stills with sensor data include a frame snapshot in the ViSIE XMP namespace
+(`https://ndurner.github.io/ViSIE/motion/1.0/`). Inspect it with
+`exiftool -G1 -s -XMP:all photo.heic`.
+
+- GoPro `AccelerationX/Y/Z` (m/s², including gravity) and `AngularVelocityX/Y/Z` (rad/s)
+  use the output axes declared by GPMF. Each stream is sampled at the frame's
+  fractional position in its packet, assuming evenly spaced readings.
+- `GPSSpeed3D` (m/s) includes vertical motion when GPS5 has a fix. EXIF GPSSpeed
+  remains the horizontal speed in km/h.
+
 ### Shared metadata
 
 Exported stills can include the camera serial number and GPS coordinates. Check these tags before sharing images publicly.

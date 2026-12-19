@@ -1,6 +1,8 @@
 #include "heifwriter.h"
 #include "scopedresource.h"
 
+#include <QXmlStreamWriter>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <QDebug>
@@ -146,7 +148,10 @@ bool HeifWriter::save(AVFrame *frm, QString fileName, std::future<void> &metaDat
     }
 
     perr = addMeta(hCtx.get(), imgH.get(), exifData);
-    Q_ASSERT_X(perr.code == 0, "", perr.message);
+    if (perr.code != heif_error_Ok) {
+        qCritical() << "cannot attach image metadata:" << perr.message;
+        return false;
+    }
 
     // write HEIC
     err = heif_context_write_to_file(hCtx.get(), fileName.toLocal8Bit().constData());
@@ -211,5 +216,23 @@ heif_error HeifWriter::addMeta(heif_context *ctx, heif_image_handle *hndl, const
     std::vector<uint8_t> blob;
     ExifSerializer::serialize(exif, blob);
 
-    return heif_context_add_exif_metadata(ctx, hndl, blob.data(), blob.size());
+    auto result = heif_context_add_exif_metadata(ctx, hndl, blob.data(), blob.size());
+    if (result.code != heif_error_Ok || exif.motion.empty())
+        return result;
+
+    QByteArray xmp;
+    QXmlStreamWriter xml(&xmp);
+    xml.writeStartElement("x:xmpmeta");
+    xml.writeNamespace("adobe:ns:meta/", "x");
+    xml.writeStartElement("rdf:RDF");
+    xml.writeNamespace("http://www.w3.org/1999/02/22-rdf-syntax-ns#", "rdf");
+    xml.writeStartElement("rdf:Description");
+    xml.writeNamespace("https://ndurner.github.io/ViSIE/motion/1.0/", "visie");
+    xml.writeAttribute("rdf:about", "");
+    for (const auto &[name, value] : exif.motion) {
+        if (std::isfinite(value))
+            xml.writeAttribute("visie:" + QString::fromStdString(name), QString::number(value, 'g', 10));
+    }
+    xml.writeEndDocument();
+    return heif_context_add_XMP_metadata(ctx, hndl, xmp.constData(), xmp.size());
 }

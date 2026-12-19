@@ -4,6 +4,7 @@
 #include <QString>
 #include <QDebug>
 #include <QtEndian>
+#include <cmath>
 #include <memory>
 #include <QDateTime>
 
@@ -60,7 +61,6 @@ bool GoproReader::handleGPS()
         struct {
             int32_t lat, lon, alt, speed2, speed3;
         } scal{};
-        Q_UNUSED(scal.speed3)
         static_assert(sizeof(scal) == 5 * sizeof(int32_t));
         if (GPMF_FormattedData(&prev, &scal, sizeof(scal), 0, 5) != GPMF_OK ||
             scal.lat <= 0 || scal.lon <= 0 || scal.alt <= 0 || scal.speed2 <= 0)
@@ -75,7 +75,6 @@ bool GoproReader::handleGPS()
         struct {
             int32_t lat, lon, alt, speed2, speed3;
         } gps{};
-        Q_UNUSED(gps.speed3)
         static_assert(sizeof(gps) == 5 * sizeof(int32_t));
         if (GPMF_FormattedData(&strm, &gps, sizeof(gps), sample, 1) != GPMF_OK)
             return false;
@@ -91,6 +90,9 @@ bool GoproReader::handleGPS()
             exifData->add("Exif.GPSInfo.GPSAltitudeRef", uint16_t(0)); // above sea level
 
         exifData->add("Exif.GPSInfo.GPSAltitude", gps.alt, scal.alt);
+
+        if (gps.speed3 >= 0 && scal.speed3 > 0)
+            exifData->motion["GPSSpeed3D"] = double(gps.speed3) / scal.speed3;
 
         // GPS speed
         if (gps.speed2 > 0) {
@@ -175,6 +177,40 @@ double GoproReader::sampleValue(uint32_t key)
     return value;
 }
 
+void GoproReader::handleMotion()
+{
+    auto &motion = exifData->motion;
+    auto sensor = [&](uint32_t key, const std::string &name) {
+        GPMF_stream stream;
+        GPMF_CopyState(&begin, &stream);
+        if (GPMF_FindNext(&stream, key, GPMF_RECURSE_LEVELS) != GPMF_OK ||
+            GPMF_ElementsInStruct(&stream) != 3)
+            return;
+
+        // GPMF_ScaledData applies the ORIN -> ORIO transform. Only label
+        // physical axes when the packet explicitly identifies the output.
+        GPMF_stream axes;
+        GPMF_CopyState(&stream, &axes);
+        if (GPMF_FindPrev(&axes, STR2FOURCC("ORIO"), GPMF_CURRENT_LEVEL) != GPMF_OK ||
+            GPMF_RawDataSize(&axes) != 3)
+            return;
+        const QByteArray order(static_cast<char *>(GPMF_RawData(&axes)), 3);
+        if (!order.contains('X') || !order.contains('Y') || !order.contains('Z'))
+            return;
+
+        const auto count = GPMF_Repeat(&stream);
+        double v[3]{};
+        if (!count || GPMF_ScaledData(&stream, v, sizeof(v), uint32_t(packetFraction * count),
+                                      1, GPMF_TYPE_DOUBLE) != GPMF_OK ||
+            !std::isfinite(std::hypot(v[0], v[1], v[2])))
+            return;
+        for (int i = 0; i < 3; ++i)
+            motion[name + order.at(i)] = v[i];
+    };
+    sensor(STR2FOURCC("ACCL"), "Acceleration");
+    sensor(STR2FOURCC("GYRO"), "AngularVelocity");
+}
+
 void GoproReader::handleExposure()
 {
     const double seconds = sampleValue('TUHS'); // SHUT
@@ -233,7 +269,9 @@ void GoproReader::extract(QByteArray &data)
         handleGPSTime();
     }
 
-    if (packetFraction < 1)
+    if (packetFraction < 1) {
         handleExposure();
+        handleMotion();
+    }
     handleDeviceName();
 }

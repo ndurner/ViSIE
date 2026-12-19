@@ -1,6 +1,7 @@
 #ifndef EXIV2WRAPPER_H
 #define EXIV2WRAPPER_H
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -8,6 +9,9 @@
 class ExifData
 {
 public:
+    // Numeric properties in the ViSIE motion XMP namespace.
+    std::map<std::string, double> motion;
+
     ExifData();
     ExifData(const ExifData &) = delete;
     ~ExifData();
