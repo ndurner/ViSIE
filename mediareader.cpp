@@ -146,7 +146,15 @@ void MediaReader::handle_udta(AVIOContext *ctx, int64_t rangeEnd)
         auto itm_size = avio_rb32(ctx);
         auto itm_type = static_cast<uint32_t>(avio_rb32(ctx));
 
-        if (itm_type == 0xA978797A /* xyz */) {
+        if (itm_size < 8 || itm_size > rangeEnd - basePos)
+            break;
+
+        if (itm_type == 'GPMF' && itm_size <= 1024 * 1024) {
+            QByteArray payload(int(itm_size - 8), Qt::Uninitialized);
+            if (avio_read(ctx, reinterpret_cast<unsigned char *>(payload.data()), payload.size()) == payload.size())
+                GoproReader::extractSettings(payload, md);
+        }
+        else if (itm_type == 0xA978797A /* xyz */) {
             // GPS
 
             auto str_size = avio_rb16(ctx);

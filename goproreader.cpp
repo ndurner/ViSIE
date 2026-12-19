@@ -190,6 +190,35 @@ void GoproReader::handleExposure()
         exifData->add("Exif.Photo.UserComment", "Color temperature: " + std::to_string(qRound(kelvin)) + " K");
 }
 
+void GoproReader::extractSettings(QByteArray &data, ExifData *exif)
+{
+    GPMF_stream root{};
+    if (GPMF_Init(&root, reinterpret_cast<uint32_t *>(data.data()), data.size()) != GPMF_OK)
+        return;
+
+    auto setting = [&root](uint32_t key) -> std::string {
+        GPMF_stream stream;
+        GPMF_CopyState(&root, &stream);
+        char value[128]{};
+        if (GPMF_FindNext(&stream, key, GPMF_RECURSE_LEVELS) != GPMF_OK ||
+            GPMF_Type(&stream) != GPMF_TYPE_STRING_ASCII ||
+            GPMF_FormattedDataSize(&stream) >= sizeof(value) ||
+            GPMF_FormattedData(&stream, value, sizeof(value), 0, GPMF_Repeat(&stream)) != GPMF_OK)
+            return {};
+        return value;
+    };
+
+    const auto serial = setting('NSAC'); // CASN
+    const auto firmware = setting('RWMF'); // FMWR
+    const auto balance = setting('BWTP'); // PTWB
+    if (!serial.empty())
+        exif->add("Exif.Photo.BodySerialNumber", serial);
+    if (!firmware.empty())
+        exif->add("Exif.Image.Software", firmware);
+    if (balance == "AUTO")
+        exif->add("Exif.Photo.WhiteBalance", uint16_t(0));
+}
+
 void GoproReader::extract(QByteArray &data)
 {
     if (GPMF_Init(&begin, reinterpret_cast<uint32_t *>(data.data()), data.size()) != GPMF_OK)

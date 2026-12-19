@@ -11,6 +11,7 @@ public:
     GoproReader() = delete;
     GoproReader(double packetFraction, ExifData *exifData);
 
+    static void extractSettings(QByteArray &data, ExifData *exif);
     void extract(QByteArray &data);
 
 private:

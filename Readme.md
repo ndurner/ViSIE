@@ -79,6 +79,7 @@ make
 ViSIE preserves extensive metadata from the source video, with special handling for:
 
 ### GoPro Cameras
+- Camera serial number, firmware and auto white balance from global GPMF settings
 - Exposure time, ISO and color temperature (in EXIF UserComment) sampled within each GPMF packet
 - GPS coordinates
 - Speed and altitude
