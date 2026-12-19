@@ -11,14 +11,17 @@ ViSIE is a work-in-progress tool for extracting high-quality still images from v
   - Retains the original color space and related metadata
 - Suitable for HDR or advanced post-processing workflows:
   - Preserved extended-range data can serve as a richer starting point for HDR editing software
-- Lossless image compression (when supported by hardware)
+- Native 8-bit and 10-bit planar YCbCr 4:2:0 export, preserving limited or full range
+- HEIC colour signalling for SDR, HLG and PQ, with matching ICC profiles for supported SDR sources
+- Requests lossless compression and falls back to lossy quality 100 if the encoder rejects lossless mode
 - Preserves video metadata in extracted stills
 - Special support for:
   - GoPro cameras (GPS coordinates, speed, altitude, GPSDOP)
     - tested with GoPro Hero 7
   - DJI drones (GPS coordinates, aperture, shutter speed, ISO, exposure bias, digital zoom)
     - tested with DJI Mini 2
-  - Apple iPhone
+  - DJI Osmo Action 6 (tested with 4K 10-bit limited-range BT.709 video)
+  - Apple iPhone (tested with iPhone 14 Pro 4K 10-bit HLG video)
 - Frame-by-frame navigation with arrow keys
 - Interactive timeline slider
 
@@ -100,6 +103,8 @@ Additional metadata preserved for all sources:
 ## Current Limitations
 
 - Work in progress, expect bugs and incomplete features
+- Dolby Vision 8.4 exports preserve the HLG base image. Dynamic Dolby Vision metadata is omitted.
+- The on-screen preview uses 8-bit RGB. HDR colour signalling applies to saved stills.
 - Saved files are currently named `visie-000` through `visie-999`
 - Some stability issues when handling external storage devices
 
