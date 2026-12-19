@@ -114,19 +114,10 @@ void GoproReader::handleDOP()
     GPMF_CopyState(&begin, &strm);
     // 'PSPG' = GPSP in GoPro byte order
     if (GPMF_FindNext(&strm, 'PSPG', GPMF_RECURSE_LEVELS) == GPMF_OK) {
-        GPMF_stream prev;
-        GPMF_CopyState(&strm, &prev);
-
-        // get scaling info
-        int32_t scal = 0;
-        GPMF_FindPrev(&prev, 'LACS', GPMF_CURRENT_LEVEL);
-        if (GPMF_ScaledData(&prev, &scal, sizeof(scal), 0, 1, GPMF_TYPE_SIGNED_LONG) != GPMF_OK || scal <= 0)
-            return;
-
-        // get DOP
-        uint16_t dop = 0;
-        GPMF_FormattedData(&strm, &dop, sizeof(dop), 0, 1);
-        exifData->add("Exif.GPSInfo.GPSDOP", dop, scal);
+        // GPSP is always in hundredths of DOP, independent of GPS5's SCAL.
+        uint16_t dop;
+        if (GPMF_FormattedData(&strm, &dop, sizeof(dop), 0, 1) == GPMF_OK)
+            exifData->add("Exif.GPSInfo.GPSDOP", dop, 100);
     }
 }
 
