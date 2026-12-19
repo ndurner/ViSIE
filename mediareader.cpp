@@ -207,26 +207,16 @@ void MediaReader::handle_tkhd(AVIOContext *ctx, int64_t rangeEnd)
     if (track != targetTrackID)
         return;
 
-    // add time stamp inside the video to values read
-    double ofs;
-    uint32_t frac = modf(timeStamp, &ofs) * 100;
-    if (creat == mod) {
-        creat += ofs;
-        mod += ofs;
-    }
-    else
-        creat += ofs;
-
-    // add Exif fields
-    const auto origDate = QDateTime::fromString("01011904", "ddMMyyyy").addSecs(creat)
-            .toString("yyyy:MM:dd hh:mm:ss").toStdString();
-    const auto subSecTime = QString("%1").arg(frac).toStdString();
-    md->add("Exif.Image.DateTime", QDateTime::fromString("01011904", "ddMMyyyy").addSecs(mod)
-            .toString("yyyy:MM:dd hh:mm:ss").toStdString());
+    // Round once so a carry into the next second also updates the date.
+    const auto epoch = QDateTime(QDate(1904, 1, 1), QTime(0, 0), Qt::UTC);
+    const auto capture = epoch.addSecs(creat).addMSecs(qRound64(timeStamp * 1000));
+    const auto modified = creat == mod ? capture : epoch.addSecs(mod);
+    const auto origDate = capture.toString("yyyy:MM:dd hh:mm:ss").toStdString();
+    md->add("Exif.Image.DateTime", modified.toString("yyyy:MM:dd hh:mm:ss").toStdString());
     md->add("Exif.Image.DateTimeOriginal", origDate);
     md->add("Exif.Photo.DateTimeOriginal", origDate);
-    md->add("Exif.Photo.SubSecTime", subSecTime);
-    md->add("Exif.Photo.SubSecTimeOriginal", subSecTime);
+    md->add("Exif.Photo.SubSecTime", modified.toString("zzz").toStdString());
+    md->add("Exif.Photo.SubSecTimeOriginal", capture.toString("zzz").toStdString());
 }
 
 void MediaReader::handle_stsd(AVIOContext *ctx, int64_t rangeBase, int64_t rangeEnd)
