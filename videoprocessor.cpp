@@ -383,6 +383,18 @@ void VideoProcessor::extractMeta(ExifData &exif, QString &iccFileName,
     color = rd->color();
     const auto frame = curFrm->frm;
     const auto stream = ctx->streams[videoStrm]->codecpar;
+    // FFmpeg and nclx use the same H.273 code points. Resolve each independently.
+    auto resolve = [](int decoded, int codec, int unspecified, unsigned int container) {
+        if (decoded != unspecified)
+            return static_cast<unsigned int>(decoded);
+        return codec != unspecified ? static_cast<unsigned int>(codec) : container;
+    };
+    color.primaries = resolve(frame->color_primaries, stream->color_primaries,
+                              AVCOL_PRI_UNSPECIFIED, color.primaries);
+    color.transfer = resolve(frame->color_trc, stream->color_trc,
+                             AVCOL_TRC_UNSPECIFIED, color.transfer);
+    color.matrix = resolve(frame->colorspace, stream->color_space,
+                           AVCOL_SPC_UNSPECIFIED, color.matrix);
     const auto range = frame->color_range == AVCOL_RANGE_UNSPECIFIED
         ? stream->color_range : frame->color_range;
     if (frame->format == AV_PIX_FMT_YUVJ420P)

@@ -192,62 +192,12 @@ void HeifWriter::setHeifColor(AVFrame *frm, heif_colorspace &space, heif_chroma 
 
 void HeifWriter::setColorProfile(heif_color_profile_nclx *cp, ColorParams &color)
 {
-    heif_color_primaries prim[] = {
-        heif_color_primaries_unspecified,
-        heif_color_primaries_ITU_R_BT_709_5,
-        heif_color_primaries_unspecified,
-        heif_color_primaries_unspecified,
-        heif_color_primaries_unspecified,
-        heif_color_primaries_ITU_R_BT_601_6,
-        heif_color_primaries_ITU_R_BT_601_6,
-        heif_color_primaries_unspecified,
-        heif_color_primaries_unspecified,
-        heif_color_primaries_ITU_R_BT_2020_2_and_2100_0,
-        heif_color_primaries_unspecified,
-        heif_color_primaries_SMPTE_RP_431_2,
-        heif_color_primaries_SMPTE_EG_432_1
-    };
-    if (color.primaries >= 0 && color.primaries < sizeof(prim) / sizeof(heif_color_primaries))
-        cp->color_primaries = prim[color.primaries];
-    else
-        cp->color_primaries = prim[0];
-
-    // transfer function
-    switch (color.transfer)
-    {
-        case 1:
-            cp->transfer_characteristics = heif_transfer_characteristic_ITU_R_BT_709_5;
-            break;
-        case 7:
-            cp->transfer_characteristics = heif_transfer_characteristic_SMPTE_240M;
-            break;
-        case 17:
-            cp->transfer_characteristics = heif_transfer_characteristic_SMPTE_ST_428_1;
-            break;
-        default:
-            cp->transfer_characteristics = heif_transfer_characteristic_unspecified;
-            break;
-    }
-
-    // matrix
-    switch (color.matrix)
-    {
-        case 1:
-            cp->matrix_coefficients = heif_matrix_coefficients_ITU_R_BT_709_5;
-            break;
-        case 6:
-            cp->matrix_coefficients = heif_matrix_coefficients_ITU_R_BT_470_6_System_B_G;
-            break;
-        case 7:
-            cp->matrix_coefficients = heif_matrix_coefficients_SMPTE_240M;
-            break;
-        case 9:
-            cp->matrix_coefficients = heif_matrix_coefficients_ITU_R_BT_2020_2_non_constant_luminance;
-            break;
-        default:
-            cp->matrix_coefficients = heif_matrix_coefficients_unspecified;
-            break;
-    }
+    if (heif_nclx_color_profile_set_color_primaries(cp, color.primaries).code != heif_error_Ok)
+        cp->color_primaries = heif_color_primaries_unspecified;
+    if (heif_nclx_color_profile_set_transfer_characteristics(cp, color.transfer).code != heif_error_Ok)
+        cp->transfer_characteristics = heif_transfer_characteristic_unspecified;
+    if (heif_nclx_color_profile_set_matrix_coefficients(cp, color.matrix).code != heif_error_Ok)
+        cp->matrix_coefficients = heif_matrix_coefficients_unspecified;
 
     cp->full_range_flag = color.fullRange;
 }
