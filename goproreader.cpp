@@ -31,7 +31,7 @@ bool GoproReader::gpsFix()
     GPMF_CopyState(&begin, &strm);
     // 'FSPG' = 'GPSF' in GoPro byte order
     if (GPMF_FindNext(&strm, 'FSPG', GPMF_RECURSE_LEVELS) == GPMF_OK) {
-        unsigned long fixType;
+        uint32_t fixType = 0;
         GPMF_ScaledData(&strm, &fixType, sizeof(fixType), 0, 1, GPMF_TYPE_UNSIGNED_LONG);
         if (fixType == 0)
             qWarning() << "no GPS fix";
@@ -57,11 +57,13 @@ bool GoproReader::handleGPS()
         // get scaling info, 'LACS' = 'SCAL' in GoPro byte order
         GPMF_FindPrev(&prev, 'LACS', GPMF_CURRENT_LEVEL);
         struct {
-            long lat, lon, alt, speed2, speed3;
-        } scal;
+            int32_t lat, lon, alt, speed2, speed3;
+        } scal{};
         Q_UNUSED(scal.speed3)
-        static_assert(sizeof(scal) == 5 * sizeof(long));
-        GPMF_ScaledData(&prev, &scal, sizeof(scal), 0, 4, GPMF_TYPE_SIGNED_LONG);
+        static_assert(sizeof(scal) == 5 * sizeof(int32_t));
+        if (GPMF_FormattedData(&prev, &scal, sizeof(scal), 0, 5) != GPMF_OK ||
+            scal.lat <= 0 || scal.lon <= 0 || scal.alt <= 0 || scal.speed2 <= 0)
+            return false;
 
         // get closest GPS sample
         auto gpsSamples = GPMF_Repeat(&strm);
@@ -71,11 +73,12 @@ bool GoproReader::handleGPS()
 
         // get GPS data
         struct {
-            long lat, lon, alt, speed2, speed3;
-        } gps;
+            int32_t lat, lon, alt, speed2, speed3;
+        } gps{};
         Q_UNUSED(gps.speed3)
-        static_assert(sizeof(gps) == 5 * sizeof(long));
-        GPMF_FormattedData(&strm, &gps, sizeof(gps), sample, 1);
+        static_assert(sizeof(gps) == 5 * sizeof(int32_t));
+        if (GPMF_FormattedData(&strm, &gps, sizeof(gps), sample, 1) != GPMF_OK)
+            return false;
 
         // GPS lat/lon reference
         if (gps.lon < 0) {
@@ -118,7 +121,7 @@ bool GoproReader::handleGPS()
         if (gps.speed2 > 0) {
             // convert m/s to km/h.
             // mulitply by 60 * 60, 1000 is shortened to 36, 10
-            exifData->add("Exif.GPSInfo.GPSSpeed", gps.speed2 * 36, scal.speed2 * 10);
+            exifData->add("Exif.GPSInfo.GPSSpeed", gps.speed2 * 36UL, scal.speed2 * 10UL);
             exifData->add("Exif.GPSInfo.GPSSpeedRef", "K");
         }
 
@@ -139,12 +142,13 @@ void GoproReader::handleDOP()
         GPMF_CopyState(&strm, &prev);
 
         // get scaling info
-        unsigned long scal;
+        int32_t scal = 0;
         GPMF_FindPrev(&prev, 'LACS', GPMF_CURRENT_LEVEL);
-        GPMF_ScaledData(&prev, &scal, sizeof(scal), 0, 1, GPMF_TYPE_SIGNED_LONG);
+        if (GPMF_ScaledData(&prev, &scal, sizeof(scal), 0, 1, GPMF_TYPE_SIGNED_LONG) != GPMF_OK || scal <= 0)
+            return;
 
         // get DOP
-        unsigned short dop;
+        uint16_t dop = 0;
         GPMF_FormattedData(&strm, &dop, sizeof(dop), 0, 1);
         exifData->add("Exif.GPSInfo.GPSDOP", dop, scal);
     }
