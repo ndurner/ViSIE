@@ -18,6 +18,9 @@ bool HeifWriter::save(AVFrame *frm, QString fileName, std::future<void> &metaDat
         [](heif_context *ctx, int) {
             heif_context_free(ctx);
         });
+    if (!hCtx.get())
+        return false;
+
     ScopedResource<heif_encoder, heif_error> encPtr(
         [&](heif_encoder *&enc, heif_error &err) {
             err = heif_context_get_encoder_for_format(hCtx.get(), heif_compression_HEVC, &enc);

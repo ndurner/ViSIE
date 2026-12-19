@@ -31,8 +31,8 @@ public:
     }
 
 private:
-    Err err;
-    T *p;
+    Err err{};
+    T *p = nullptr;
     Deleter del;
 };
 
