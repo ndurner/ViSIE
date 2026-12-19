@@ -45,7 +45,9 @@ protected:
         AVFrame *frm;
         Frame *other;
     } frmBuf[2];
-    Frame *curFrm;
+    Frame *curFrm = nullptr;
+
+    bool decodeNext(AVFrame *frame);
 
     void cleanup();
     void processCurrentFrame();

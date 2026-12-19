@@ -37,9 +37,6 @@ void VideoProcessor::setDimensions(int width, int height)
         sws_freeContext(cnvCtx);
         cnvCtx = nullptr;
 
-        av_frame_free(&frmBuf[0].frm);
-        av_frame_free(&frmBuf[1].frm);
-
         this->width = width;
         this->height = height;
     }
@@ -130,101 +127,77 @@ void VideoProcessor::present(uint64_t pts)
         return;
     }
 
-    int rcErr = AVERROR(EAGAIN);
-
-    std::unique_ptr<AVPacket, std::function<void(AVPacket *)>> packet(av_packet_alloc(), [] (AVPacket *p) {
-        av_packet_free(&p);
-    });
-
-    frmBuf[0].frm->pts = -1;
-    frmBuf[1].frm->pts = -1;
-
-    // seek to keyframe
     if (av_seek_frame(ctx, videoStrm, pts, AVSEEK_FLAG_BACKWARD) < 0) {
         qWarning() << "cannot seek to frame" << pts;
         return;
     }
     avcodec_flush_buffers(codecCtx);
 
-    // work towards target (intra)frame
-    curFrm = &frmBuf[0];
-    bool found = false;
-    while (av_read_frame(ctx, packet.get()) == 0 && !found) {
-        if (packet->stream_index == videoStrm) {
-            avcodec_send_packet(codecCtx, packet.get());
+    curFrm = nullptr;
+    auto candidate = &frmBuf[0];
+    while (decodeNext(candidate->frm)) {
+        const auto timestamp = candidate->frm->best_effort_timestamp;
+        if (curFrm && timestamp > static_cast<int64_t>(pts))
+            break;
+        curFrm = candidate;
+        if (timestamp >= static_cast<int64_t>(pts))
+            break;
+        candidate = candidate->other;
+    }
+    if (curFrm)
+        processCurrentFrame();
+}
 
-            while (avcodec_receive_frame(codecCtx, curFrm->frm) == 0 && !found) {
-                const auto curPts = curFrm->frm->pts;
-                if (curPts > pts) {
-                    // overshot, use last frame if available
-                    if (curFrm->other->frm->pts != -1) {
-                        curFrm = curFrm->other;
-                    }
-                    found = true;
-                    break;
-                }
-                else if (curPts == pts) {
-                    // target hit
-                    found = true;
-                    break;
-                }
-                else {
-                    // need to decode more
-                    curFrm = curFrm->other;
-                }
-            }
-        }
-        else if (ctx->streams[packet->stream_index]->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE) {
+bool VideoProcessor::decodeNext(AVFrame *frame)
+{
+    auto result = avcodec_receive_frame(codecCtx, frame);
+    if (result != AVERROR(EAGAIN))
+        return result == 0;
+
+    auto freePacket = [](AVPacket *packet) { av_packet_free(&packet); };
+    std::unique_ptr<AVPacket, decltype(freePacket)> packet(av_packet_alloc(), freePacket);
+    if (!packet)
+        return false;
+
+    while ((result = av_read_frame(ctx, packet.get())) == 0) {
+        if (packet->stream_index == videoStrm) {
+            if (avcodec_send_packet(codecCtx, packet.get()) < 0)
+                return false;
+            result = avcodec_receive_frame(codecCtx, frame);
+            if (result != AVERROR(EAGAIN))
+                return result == 0;
+        } else if (packet->stream_index == subStrm) {
             acquireSubtitle(packet.get());
         }
+        av_packet_unref(packet.get());
     }
 
-    processCurrentFrame();
+    // Delayed frames (including the last iPhone frames) are still in the decoder.
+    if (result != AVERROR_EOF || avcodec_send_packet(codecCtx, nullptr) < 0)
+        return false;
+    return avcodec_receive_frame(codecCtx, frame) == 0;
 }
 
 int VideoProcessor::presentPrevNext(bool prev)
 {
+    if (!curFrm)
+        return 0;
     if (prev) {
-        present(curFrm->frm->pts - 1);
-    }
-    else {
-        std::unique_ptr<AVPacket, std::function<void(AVPacket *)>> packet(av_packet_alloc(), [] (AVPacket *p) {
-            av_packet_free(&p);
-        });
-
+        const auto pts = curFrm->frm->best_effort_timestamp;
+        if (pts > 0)
+            present(pts - 1);
+    } else if (decodeNext(curFrm->other->frm)) {
         curFrm = curFrm->other;
-        bool found = false;
-
-        // is the next frame already available in the decoder?
-        if (avcodec_receive_frame(codecCtx, curFrm->frm) != 0) {
-            // not available, load next packet
-            while (av_read_frame(ctx, packet.get()) == 0) {
-                if (packet->stream_index == videoStrm) {
-                    avcodec_send_packet(codecCtx, packet.get());
-
-                    if (avcodec_receive_frame(codecCtx, curFrm->frm) == 0) {
-                        found = true;
-                        break;
-                    }
-                }
-                else if (packet->stream_index == subStrm) {
-                    acquireSubtitle(packet.get());
-                }
-            }
-        }
-        else
-            found = true;
-
-        if (found) {
-           processCurrentFrame();
-        }
+        processCurrentFrame();
     }
-
-    return curFrm->frm->pts;
+    return curFrm ? curFrm->frm->best_effort_timestamp : 0;
 }
 
 void VideoProcessor::saveFrame()
 {
+    if (!curFrm || !curFrm->frm->data[0])
+        return;
+
     ExifData exifData;
     QString iccFileName;
     ColorParams colorParams{2, 2, 2};
@@ -420,12 +393,12 @@ void VideoProcessor::extractMeta(ExifData &exif, QString &iccFileName,
 
 void VideoProcessor::cleanup()
 {
-    if (ctx)
-        avformat_free_context(ctx);
+    curFrm = nullptr;
+    avformat_close_input(&ctx);
     if (codecCtx)
         avcodec_free_context(&codecCtx);
-    if (cnvCtx)
-        sws_freeContext(cnvCtx);
+    sws_freeContext(cnvCtx);
+    cnvCtx = nullptr;
 
     av_frame_free(&frmBuf[0].frm);
     av_frame_free(&frmBuf[1].frm);
