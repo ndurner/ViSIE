@@ -227,7 +227,7 @@ void VideoProcessor::saveFrame()
 {
     ExifData exifData;
     QString iccFileName;
-    ColorParams colorParams;
+    ColorParams colorParams{2, 2, 2};
     auto mdTask = std::async(std::launch::async, [&]() {
         extractMeta(exifData, iccFileName, colorParams);
     });

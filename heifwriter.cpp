@@ -57,6 +57,7 @@ bool HeifWriter::save(AVFrame *frm, QString fileName, std::future<void> &metaDat
         return false;
 
     std::unique_ptr<heif_color_profile_nclx> cp(new heif_color_profile_nclx);
+    metaDataReady.wait();
     setColorProfile(cp.get(), colr);
 
     // image
@@ -109,8 +110,6 @@ bool HeifWriter::save(AVFrame *frm, QString fileName, std::future<void> &metaDat
         qCritical() << "encoder error:" << imgH.error().message;
         return false;
     }
-
-    metaDataReady.wait();
 
     auto perr = heif_image_set_nclx_color_profile(img.get(), cp.get());
     if (perr.code != heif_error_Ok) {
