@@ -1,5 +1,6 @@
 #include "goproreader.h"
 #include "mediareader.h"
+#include "motionmath.h"
 
 #include <QString>
 #include <QDebug>
@@ -212,6 +213,19 @@ void GoproReader::handleMotion()
     };
     sensor(STR2FOURCC("ACCL"), "Acceleration");
     sensor(STR2FOURCC("GYRO"), "AngularVelocity");
+
+    if (motion.count("AccelerationX")) {
+        const auto x = motion.at("AccelerationX");
+        const auto y = motion.at("AccelerationY");
+        const auto z = motion.at("AccelerationZ");
+        // Only estimate tilt when specific force is close to one g.
+        if (std::abs(std::hypot(x, y, z) - 9.80665) < 0.980665) {
+            const auto tilt = Motion::tilt(y, x, z);
+            motion["EstimatedPitchDegrees"] = tilt.pitch;
+            if (tilt.rollDefined)
+                motion["EstimatedRollDegrees"] = tilt.roll;
+        }
+    }
 
     // GRAV, CORI and IORI have their own coordinate conventions. Keep
     // component order intact and skip zero-filled startup samples.

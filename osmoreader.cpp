@@ -1,7 +1,7 @@
 #include "osmoreader.h"
 #include "exiv2wrapper/exiv2wrapper.h"
 
-#include <array>
+#include "motionmath.h"
 #include <cmath>
 #include <cstring>
 #include <string_view>
@@ -86,7 +86,7 @@ bool floatField(Bytes message, unsigned id, float &value)
     return std::isfinite(value);
 }
 
-using Quaternion = std::array<double, 4>;
+using Motion::Quaternion;
 
 bool attitude(Bytes settings, Quaternion &q)
 {
@@ -116,6 +116,10 @@ void sensors(Bytes settings, ExifData &exif)
 
     Quaternion q;
     if (attitude(settings, q)) {
+        const auto tilt = Motion::attitudeTilt(q);
+        exif.motion["PitchDegrees"] = tilt.pitch;
+        if (tilt.rollDefined)
+            exif.motion["RollDegrees"] = tilt.roll;
         for (unsigned i = 0; i < q.size(); ++i)
             exif.motion[std::string("Attitude") + "WXYZ"[i]] = q[i];
     }

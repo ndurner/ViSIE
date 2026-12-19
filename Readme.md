@@ -125,6 +125,13 @@ HEIC stills with sensor data include a frame snapshot in the ViSIE XMP namespace
 - `GPSSpeed3D` (m/s) includes vertical motion when GPS5 has a fix. EXIF GPSSpeed
   remains the horizontal speed in km/h.
 
+Osmo `PitchDegrees` and `RollDegrees` use the Z-Y-X decomposition of the recorded
+attitude. GoPro `EstimatedPitchDegrees` and `EstimatedRollDegrees` assume X right,
+Y forward and Z up. They use apparent gravity only within 10% of 1 g. Sustained
+acceleration can bias this estimate. Roll is omitted when looking vertically.
+Stabilization can change the visible horizon, so ViSIE leaves image pixels and
+EXIF orientation independent of camera tilt.
+
 ### Shared metadata
 
 Exported stills can include the camera serial number and GPS coordinates. Check these tags before sharing images publicly.
