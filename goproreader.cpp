@@ -1,4 +1,5 @@
 #include "goproreader.h"
+#include "mediareader.h"
 
 #include <QString>
 #include <QDebug>
@@ -80,32 +81,7 @@ bool GoproReader::handleGPS()
         if (GPMF_FormattedData(&strm, &gps, sizeof(gps), sample, 1) != GPMF_OK)
             return false;
 
-        // GPS lat/lon reference
-        if (gps.lon < 0) {
-            exifData->add("Exif.GPSInfo.GPSLatitudeRef", "S");
-            gps.lon *= -1;
-        }
-        else
-            exifData->add("Exif.GPSInfo.GPSLatitudeRef", "N");
-
-        if (gps.lat < 0) {
-            exifData->add("Exif.GPSInfo.GPSLongitudeRef", "W");
-            gps.lat *= -1;
-        }
-        else
-            exifData->add("Exif.GPSInfo.GPSLongitudeRef", "E");
-
-        // GPS lat/lon
-        for (auto comp: {std::make_pair("Exif.GPSInfo.GPSLatitude", ((float) gps.lat) / scal.lat),
-                        std::make_pair("Exif.GPSInfo.GPSLongitude", ((float) gps.lon) / scal.lon)})
-        {
-            const auto decDeg = comp.second;
-            const auto deg = floor(decDeg);
-            const auto min = floor((decDeg - deg) * 60.0);
-            const auto sec = floor((decDeg - deg - min / 60.0) * 3600.0);
-
-            exifData->add(comp.first, std::make_pair(deg, 1), std::make_pair(min, 1), std::make_pair(sec, 1));
-        }
+        MediaReader::gps2Exif(exifData, double(gps.lat) / scal.lat, double(gps.lon) / scal.lon);
 
         // GPS altitude
         if (gps.alt < 0) {

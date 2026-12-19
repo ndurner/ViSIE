@@ -21,13 +21,25 @@ void MediaReader::extract()
 
 void MediaReader::gps2Exif(ExifData *exifData, QString lat, QString lon)
 {
-    exifData->add("Exif.GPSInfo.GPSLatitudeRef", lat[0] == '-' ? "S" : "N");
-    exifData->add("Exif.GPSInfo.GPSLongitudeRef", lon[0] == '-' ? "W" : "E");
+    bool latOK, lonOK;
+    const auto latitude = lat.toDouble(&latOK);
+    const auto longitude = lon.toDouble(&lonOK);
+    if (latOK && lonOK)
+        gps2Exif(exifData, latitude, longitude);
+}
 
-    for (auto comp: {std::make_pair("Exif.GPSInfo.GPSLatitude", lat.toDouble()),
-                    std::make_pair("Exif.GPSInfo.GPSLongitude", lon.toDouble())})
+void MediaReader::gps2Exif(ExifData *exifData, double lat, double lon)
+{
+    if (!(std::abs(lat) <= 90 && std::abs(lon) <= 180))
+        return;
+
+    exifData->add("Exif.GPSInfo.GPSLatitudeRef", lat < 0 ? "S" : "N");
+    exifData->add("Exif.GPSInfo.GPSLongitudeRef", lon < 0 ? "W" : "E");
+
+    for (auto comp: {std::make_pair("Exif.GPSInfo.GPSLatitude", lat),
+                    std::make_pair("Exif.GPSInfo.GPSLongitude", lon)})
     {
-        const auto decDeg = comp.second;
+        const auto decDeg = std::abs(comp.second);
         const auto deg = floor(decDeg);
         const auto min = floor((decDeg - deg) * 60.0);
         const auto sec = floor((decDeg - deg - min / 60.0) * 3600.0);
