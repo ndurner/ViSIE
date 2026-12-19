@@ -61,10 +61,15 @@ bool HeifWriter::save(AVFrame *frm, QString fileName, std::future<void> &metaDat
             err = heif_image_create(frm->width, frm->height, cs, chroma, &img);
         },
         [] (heif_image *img, const heif_error &err) {
-            if (err.code != heif_error_Ok)
+            if (err.code == heif_error_Ok)
                 heif_image_release(img);
         }
     );
+
+    if (img.error().code != heif_error_Ok) {
+        qCritical() << "image creation failed:" << img.error().message;
+        return false;
+    }
 
     for (int i = 0; i < n_channels; i++) {
         int stride;
@@ -82,7 +87,7 @@ bool HeifWriter::save(AVFrame *frm, QString fileName, std::future<void> &metaDat
             err = heif_context_encode_image(hCtx.get(), img.get(), encPtr.get(), nullptr, &imgH);
         },
         [](heif_image_handle *imgH, const heif_error &err) {
-            if (err.code != heif_error_Ok)
+            if (err.code == heif_error_Ok)
                 heif_image_handle_release(imgH);
         });
     if (imgH.error().code != heif_error_Ok) {
