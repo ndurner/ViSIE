@@ -51,6 +51,8 @@ bool HeifWriter::save(AVFrame *frm, QString fileName, std::future<void> &metaDat
     int widths[3], heights[3], depths[3];
     int n_channels;
     setHeifColor(frm, cs, chroma, n_channels, channels, depths, widths, heights);
+    if (!n_channels)
+        return false;
 
     std::unique_ptr<heif_color_profile_nclx> cp(new heif_color_profile_nclx);
     setColorProfile(cp.get(), colr);
